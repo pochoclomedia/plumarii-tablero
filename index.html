@@ -416,11 +416,11 @@ footer b{color:var(--ink-2); font-weight:500}
   font-family:var(--mono); font-size:9.5px; letter-spacing:.18em;
   text-transform:uppercase; color:var(--ink-3);
 }
-#clave-input{
+#clave-input, #clave-inline{
   font:inherit; font-size:12.5px; color:var(--ink); background:var(--surface-2);
   border:1px solid var(--line); border-radius:7px; padding:5px 10px; min-width:240px;
 }
-#clave-input:focus{outline:none; border-color:var(--line-strong)}
+#clave-input:focus, #clave-inline:focus{outline:none; border-color:var(--line-strong)}
 </style>
 
 
@@ -1799,17 +1799,13 @@ function pintarConclusion(sec){
   // Fuera de un mes no hay conclusion que mostrar. Al cliente no le aparece
   // nada; a quien puede escribir le explicamos por que.
   if(!esMes){
-    if(!modoEdicion()){ caja.hidden = true; caja.innerHTML = ''; return; }
     caja.hidden = false;
     caja.innerHTML =
       '<div class="card concl"><h3 class="sec">Comentarios del mes</h3>' +
       '<p class="sec-note">Los comentarios son de un mes. Eleg\u00ed uno arriba ' +
-      '(ENE, FEB, \u2026) para escribir los de ' + sec.pie + '.</p></div>';
+      '(ENE, FEB, \u2026) para ver o escribir los de ' + sec.pie + '.</p></div>';
     return;
   }
-
-  // Mes elegido pero todavia sin texto: el cliente no ve una caja vacia.
-  if(!g && !modoEdicion()){ caja.hidden = true; caja.innerHTML = ''; return; }
 
   caja.hidden = false;
   caja.innerHTML =
@@ -1819,17 +1815,42 @@ function pintarConclusion(sec){
       (g ? '<p class="concl-texto"></p><p class="concl-sello">\u00daltima edici\u00f3n: ' +
              selloConcl(g.actualizado) + '</p>'
          : '<p class="concl-vacio">Todav\u00eda no hay comentarios de este mes.</p>') +
-      (modoEdicion()
-         ? '<div class="concl-acc"><button class="pill" data-ed="1">' +
-           (g ? 'Editar' : 'Escribir comentarios') + '</button></div>'
-         : '') +
+      '<div class="concl-acc"><button class="pill" data-ed="1">' +
+        (g ? 'Editar' : 'Escribir comentarios') + '</button></div>' +
     '</div>';
 
   // El texto se escribe como texto, nunca como HTML.
   if(g) caja.querySelector('.concl-texto').textContent = g.texto;
 
-  const btn = caja.querySelector('[data-ed]');
-  if(btn) btn.onclick = () => abrirEditor(sec, g);
+  // La clave se pide ACA, no detras de un ?editar en la URL. Esconder la unica
+  // puerta de entrada en un parametro que hay que recordar fue el error de la
+  // primera version: sin la clave cargada no habia caja ni forma de llegar.
+  caja.querySelector('[data-ed]').onclick = () => {
+    if(CLAVE) abrirEditor(sec, g); else pedirClave(sec);
+  };
+}
+
+function pedirClave(sec){
+  const caja = document.getElementById(sec.caja);
+  const acc  = caja.querySelector('.concl-acc');
+  acc.innerHTML =
+    '<input id="clave-inline" type="password" placeholder="Clave para escribir" autocomplete="off">' +
+    '<button class="pill" data-ok="1">Entrar</button>' +
+    '<button class="pill" data-no="1">Cancelar</button>' +
+    '<span class="concl-estado">Se pide una sola vez por navegador.</span>';
+
+  const inp = acc.querySelector('#clave-inline');
+  inp.focus();
+  const meter = () => {
+    const v = inp.value.trim();
+    if(!v) return;
+    CLAVE = v;
+    try{ localStorage.setItem('plumarii-clave', v); }catch(e){}
+    abrirEditor(sec, guardadoDe(sec.id));
+  };
+  acc.querySelector('[data-ok]').onclick = meter;
+  acc.querySelector('[data-no]').onclick = () => pintarConclusion(sec);
+  inp.onkeydown = ev => { if(ev.key === 'Enter') meter(); };
 }
 
 function abrirEditor(sec, g){
@@ -1880,8 +1901,15 @@ function abrirEditor(sec, g){
         pintarConclusion(sec);
       })
       .catch(e => {
+        const msg = String(e.message || e);
+        // Clave equivocada: la olvidamos, si no el boton vuelve a abrir el
+        // editor con la misma y no hay como corregirla.
+        if(/Clave incorrecta/i.test(msg)){
+          CLAVE = '';
+          try{ localStorage.removeItem('plumarii-clave'); }catch(err){}
+        }
         estado.className = 'concl-estado mal';
-        estado.textContent = String(e.message || e);
+        estado.textContent = msg;
         caja.querySelectorAll('button').forEach(b => b.disabled = false);
       });
   };
