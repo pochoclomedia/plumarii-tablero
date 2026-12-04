@@ -409,6 +409,9 @@ footer b{color:var(--ink-2); font-weight:500}
   background:var(--surface); border:1px solid var(--line); border-radius:var(--r);
   padding:10px 13px; margin-bottom:4px;
 }
+/* hidden no alcanza solo: el display:flex de arriba lo pisa y la barra
+   queda como una franja vacia de 21 px abajo de los filtros. */
+#modo-edicion[hidden]{display:none}
 #modo-edicion .et{
   font-family:var(--mono); font-size:9.5px; letter-spacing:.18em;
   text-transform:uppercase; color:var(--ink-3);
